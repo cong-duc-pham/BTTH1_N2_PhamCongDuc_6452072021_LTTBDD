@@ -1,22 +1,108 @@
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
-import '../theme/app_colors.dart';
-import '../widgets/custom_button.dart';
-import '../widgets/custom_text_field.dart';
-import 'package:flutter_svg/flutter_svg.dart';
-import 'sign_up_screen.dart';
-import 'forgot_password_screen.dart';
+import 'package:ui_login/features/auth/auth_dependencies.dart';
+import 'package:ui_login/features/auth/presentation/controllers/auth_controller.dart';
+import 'package:ui_login/features/auth/presentation/pages/auth_success_screen.dart';
+import 'package:ui_login/theme/app_colors.dart';
+import 'package:ui_login/widgets/custom_button.dart';
+import 'package:ui_login/widgets/custom_text_field.dart';
 
-class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+class SignUpScreen extends StatefulWidget {
+  const SignUpScreen({super.key});
 
   @override
-  State<LoginScreen> createState() => _LoginScreenState();
+  State<SignUpScreen> createState() => _SignUpScreenState();
 }
 
-class _LoginScreenState extends State<LoginScreen> {
+class _SignUpScreenState extends State<SignUpScreen> {
   bool rememberMe = false;
   bool isPasswordVisible = false;
+  late final AuthController _authController;
+  final _nameController = TextEditingController();
+  final _emailController = TextEditingController();
+  final _passwordController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    _authController = AuthDependencies.createController();
+    _authController.addListener(_onAuthChanged);
+  }
+
+  @override
+  void dispose() {
+    _authController.removeListener(_onAuthChanged);
+    _authController.dispose();
+    _nameController.dispose();
+    _emailController.dispose();
+    _passwordController.dispose();
+    super.dispose();
+  }
+
+  void _onAuthChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _signUp() async {
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final password = _passwordController.text;
+
+    if (name.isEmpty || email.isEmpty || password.isEmpty) {
+      _showMessage('Please enter full name, email and password.');
+      return;
+    }
+
+    final success = await _authController.register(
+      name: name,
+      email: email,
+      password: password,
+    );
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AuthSuccessScreen(
+            title: 'Sign Up Successfully',
+            message: 'Your Firebase account has been created.',
+          ),
+        ),
+      );
+    } else {
+      _showMessage(_authController.errorMessage ?? 'Sign up failed.');
+    }
+  }
+
+  Future<void> _signUpWithGoogle() async {
+    final success = await _authController.loginWithGoogle();
+
+    if (!mounted) return;
+
+    if (success) {
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (context) => const AuthSuccessScreen(
+            title: 'Sign Up Successfully',
+            message: 'Your Google account has been connected.',
+          ),
+        ),
+      );
+    } else {
+      _showMessage(_authController.errorMessage ?? 'Google sign up failed.');
+    }
+  }
+
+  void _showMessage(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -30,7 +116,7 @@ class _LoginScreenState extends State<LoginScreen> {
             children: [
               const SizedBox(height: 20),
               Text(
-                'Welcome Back',
+                'Create an Account',
                 style: GoogleFonts.poppins(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
@@ -47,9 +133,16 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 40),
-              const CustomTextField(
+              CustomTextField(
+                label: 'Full name',
+                hintText: 'Brandon Louis',
+                controller: _nameController,
+              ),
+              const SizedBox(height: 20),
+              CustomTextField(
                 label: 'Email',
                 hintText: 'brandonelouis@gmail.com',
+                controller: _emailController,
               ),
               const SizedBox(height: 20),
               CustomTextField(
@@ -67,6 +160,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     });
                   },
                 ),
+                controller: _passwordController,
               ),
               const SizedBox(height: 16),
               Row(
@@ -102,12 +196,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ],
                   ),
                   GestureDetector(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const ForgotPasswordScreen()),
-                      );
-                    },
+                    onTap: () {},
                     child: Text(
                       'Forgot Password?',
                       style: GoogleFonts.poppins(
@@ -121,12 +210,12 @@ class _LoginScreenState extends State<LoginScreen> {
               ),
               const SizedBox(height: 32),
               CustomButton(
-                text: 'LOGIN',
-                onPressed: () {},
+                text: _authController.isLoading ? 'LOADING...' : 'SIGN UP',
+                onPressed: _authController.isLoading ? () {} : _signUp,
               ),
               const SizedBox(height: 16),
               CustomButton(
-                text: 'SIGN IN WITH GOOGLE',
+                text: 'SIGN UP WITH GOOGLE',
                 backgroundColor: AppColors.primaryLight.withOpacity(0.3),
                 textColor: AppColors.primary,
                 icon: Image.asset(
@@ -134,14 +223,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   width: 24,
                   height: 24,
                 ),
-                onPressed: () {},
+                onPressed:
+                    _authController.isLoading ? () {} : _signUpWithGoogle,
               ),
               const SizedBox(height: 24),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Text(
-                    'You don\'t have an account yet? ',
+                    'Already have an account? ',
                     style: GoogleFonts.poppins(
                       fontSize: 12,
                       color: AppColors.textLight,
@@ -149,13 +239,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   GestureDetector(
                     onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(builder: (context) => const SignUpScreen()),
-                      );
+                      Navigator.pop(context);
                     },
                     child: Text(
-                      'Sign up',
+                      'Sign In',
                       style: GoogleFonts.poppins(
                         fontSize: 12,
                         color: AppColors.accent,
